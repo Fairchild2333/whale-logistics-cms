@@ -1,0 +1,74 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: whale-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root123456
+      MYSQL_DATABASE: whale_cms
+      TZ: Asia/Shanghai
+    ports:
+      - "3306:3306"
+    volumes:
+      - ./data/mysql:/var/lib/mysql
+      - ./mysql/init.sql:/docker-entrypoint-initdb.d/init.sql
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    networks:
+      - whale-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: whale-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --requirepass redis123456
+    volumes:
+      - ./data/redis:/data
+    networks:
+      - whale-net
+
+  nacos:
+    image: nacos/nacos-server:v2.3.2
+    container_name: whale-nacos
+    environment:
+      - MODE=standalone
+      - JVM_XMS=256m
+      - JVM_XMX=256m
+    ports:
+      - "8848:8848"
+      - "9848:9848"
+    networks:
+      - whale-net
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: whale-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: whale
+      RABBITMQ_DEFAULT_PASS: whale123456
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - ./data/rabbitmq:/var/lib/rabbitmq
+    networks:
+      - whale-net
+
+  # ---------- Frontend (Nginx) ----------
+  # Build: docker-compose -f docker-compose-infra.yml --profile frontend up -d
+  frontend:
+    build:
+      context: ../whale-frontend
+      dockerfile: Dockerfile
+    container_name: whale-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - nacos
+    networks:
+      - whale-net
+    profiles:
+      - frontend
+
+networks:
+  whale-net:
+    driver: bridge

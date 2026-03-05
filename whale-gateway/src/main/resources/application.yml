@@ -1,0 +1,65 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: whale-gateway
+  cloud:
+    nacos:
+      discovery:
+        server-addr: localhost:8848
+    gateway:
+      discovery:
+        locator:
+          enabled: true
+          lower-case-service-id: true
+      routes:
+        - id: whale-auth
+          uri: lb://whale-auth
+          predicates:
+            - Path=/api/auth/**
+          filters:
+            - StripPrefix=1
+
+        - id: whale-container
+          uri: lb://whale-container
+          predicates:
+            - Path=/api/container/**
+          filters:
+            - StripPrefix=1
+
+        - id: whale-customer
+          uri: lb://whale-customer
+          predicates:
+            - Path=/api/customer/**
+          filters:
+            - StripPrefix=1
+
+        - id: whale-delivery
+          uri: lb://whale-delivery
+          predicates:
+            - Path=/api/delivery/**
+          filters:
+            - StripPrefix=1
+
+        - id: whale-notification
+          uri: lb://whale-notification
+          predicates:
+            - Path=/api/notification/**
+          filters:
+            - StripPrefix=1
+
+        - id: whale-detention
+          uri: lb://whale-detention
+          predicates:
+            - Path=/api/detention/**
+          filters:
+            - StripPrefix=1
+
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowed-origins: "http://localhost:5173"
+            allowed-methods: "*"
+            allowed-headers: "*"
+            allow-credentials: true
