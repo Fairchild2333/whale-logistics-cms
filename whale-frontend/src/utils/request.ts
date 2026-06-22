@@ -1,5 +1,12 @@
 import axios from 'axios';
 import { message } from 'antd';
+import type { AxiosResponse } from 'axios';
+
+interface ApiResponse<T = unknown> {
+  code: number;
+  message: string;
+  data: T;
+}
 
 const request = axios.create({
   baseURL: '/api',
@@ -18,10 +25,11 @@ request.interceptors.request.use(
 );
 
 request.interceptors.response.use(
-  (response) => {
+  (response: AxiosResponse<ApiResponse>) => {
     const { code, message: msg, data } = response.data;
     if (code === 200) {
-      return data;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return data as any;
     }
     message.error(msg || 'Request failed');
     return Promise.reject(new Error(msg));

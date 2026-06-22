@@ -1,0 +1,10 @@
+.git
+.gitignore
+.vscode
+docker
+README.md
+README_zh.md
+*.md
+**/target
+**/node_modules
+whale-frontend/dist

@@ -7,7 +7,7 @@ const Login = lazy(() => import('./pages/Login'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const ContainerList = lazy(() => import('./pages/ContainerList'));
 
-const Loading = () => (
+const Loading: React.FC = () => (
   <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
     <Spin size="large" />
   </div>

@@ -7,7 +7,7 @@ services:
       MYSQL_DATABASE: whale_cms
       TZ: Asia/Shanghai
     ports:
-      - "3306:3306"
+      - "33066:3306"
     volumes:
       - ./data/mysql:/var/lib/mysql
       - ./mysql/init.sql:/docker-entrypoint-initdb.d/init.sql
@@ -19,7 +19,7 @@ services:
     image: redis:7-alpine
     container_name: whale-redis
     ports:
-      - "6379:6379"
+      - "63799:6379"
     command: redis-server --requirepass redis123456
     volumes:
       - ./data/redis:/data

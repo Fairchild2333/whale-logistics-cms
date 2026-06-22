@@ -12,10 +12,11 @@ import {
 } from '@ant-design/icons';
 import { useDispatch } from 'react-redux';
 import { logout } from '../store/slices/authSlice';
+import type { MenuProps } from 'antd';
 
 const { Header, Sider, Content } = Layout;
 
-const menuItems = [
+const menuItems: MenuProps['items'] = [
   { key: '/dashboard', icon: <DashboardOutlined />, label: 'Dashboard' },
   { key: '/containers', icon: <ContainerOutlined />, label: 'Containers' },
   { key: '/customers', icon: <UserOutlined />, label: 'Customers' },
@@ -24,12 +25,12 @@ const menuItems = [
   { key: '/detention', icon: <DollarOutlined />, label: 'Detention' },
 ];
 
-function MainLayout() {
+const MainLayout: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useDispatch();
 
-  const handleMenuClick = ({ key }) => {
+  const handleMenuClick: MenuProps['onClick'] = ({ key }) => {
     if (key === 'logout') {
       dispatch(logout());
       navigate('/login');
@@ -40,7 +41,7 @@ function MainLayout() {
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
-      <Sider breakpoint="lg" collapsedWidth="80">
+      <Sider breakpoint="lg" collapsedWidth={80}>
         <div style={{ height: 64, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <h2 style={{ color: '#fff', margin: 0, fontSize: 18 }}>Whale CMS</h2>
         </div>
@@ -70,6 +71,6 @@ function MainLayout() {
       </Layout>
     </Layout>
   );
-}
+};
 
 export default MainLayout;

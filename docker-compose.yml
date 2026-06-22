@@ -1,0 +1,314 @@
+# ============================================================
+# Whale Logistics CMS - Full Stack Docker Compose
+# ============================================================
+# Usage:
+#   docker-compose up -d             # Start all services
+#   docker-compose up -d --build     # Rebuild & start
+#   docker-compose down -v           # Stop & remove volumes
+#   docker-compose logs -f whale-auth  # Follow specific service logs
+# ============================================================
+
+services:
+  # ================== Infrastructure ==================
+
+  mysql:
+    image: mysql:8.0
+    container_name: whale-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root123456
+      MYSQL_DATABASE: whale_cms
+      TZ: Asia/Shanghai
+    ports:
+      - "33066:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    networks:
+      - whale-net
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot123456"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: whale-redis
+    ports:
+      - "63799:6379"
+    command: redis-server --requirepass redis123456
+    volumes:
+      - redis-data:/data
+    networks:
+      - whale-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "redis123456", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  nacos:
+    image: nacos/nacos-server:v2.3.2
+    container_name: whale-nacos
+    environment:
+      - MODE=standalone
+      - JVM_XMS=256m
+      - JVM_XMX=256m
+    ports:
+      - "8848:8848"
+      - "9848:9848"
+    networks:
+      - whale-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8848/nacos/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: whale-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: whale
+      RABBITMQ_DEFAULT_PASS: whale123456
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    networks:
+      - whale-net
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "check_running"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  # ================== Backend Microservices ==================
+  # All Java services share docker/Dockerfile.java with MODULE_NAME arg.
+  # Build context is project root (.) to resolve cross-module deps.
+
+  whale-gateway:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.java
+      args:
+        MODULE_NAME: whale-gateway
+    container_name: whale-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_CLOUD_NACOS_DISCOVERY_SERVERADDR: nacos:8848
+    depends_on:
+      nacos:
+        condition: service_healthy
+    networks:
+      - whale-net
+    restart: on-failure
+
+  whale-auth:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.java
+      args:
+        MODULE_NAME: whale-auth
+    container_name: whale-auth
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_CLOUD_NACOS_DISCOVERY_SERVERADDR: nacos:8848
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/whale_cms?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root123456
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PASSWORD: redis123456
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+    networks:
+      - whale-net
+    restart: on-failure
+
+  whale-container:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.java
+      args:
+        MODULE_NAME: whale-container
+    container_name: whale-container
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_CLOUD_NACOS_DISCOVERY_SERVERADDR: nacos:8848
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/whale_cms?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root123456
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PASSWORD: redis123456
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: whale
+      SPRING_RABBITMQ_PASSWORD: whale123456
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - whale-net
+    restart: on-failure
+
+  whale-customer:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.java
+      args:
+        MODULE_NAME: whale-customer
+    container_name: whale-customer
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_CLOUD_NACOS_DISCOVERY_SERVERADDR: nacos:8848
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/whale_cms?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root123456
+    depends_on:
+      mysql:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+    networks:
+      - whale-net
+    restart: on-failure
+
+  whale-delivery:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.java
+      args:
+        MODULE_NAME: whale-delivery
+    container_name: whale-delivery
+    ports:
+      - "8084:8084"
+    environment:
+      SPRING_CLOUD_NACOS_DISCOVERY_SERVERADDR: nacos:8848
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/whale_cms?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root123456
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PASSWORD: redis123456
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+    networks:
+      - whale-net
+    restart: on-failure
+
+  whale-notification:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.java
+      args:
+        MODULE_NAME: whale-notification
+    container_name: whale-notification
+    ports:
+      - "8085:8085"
+    environment:
+      SPRING_CLOUD_NACOS_DISCOVERY_SERVERADDR: nacos:8848
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/whale_cms?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root123456
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: whale
+      SPRING_RABBITMQ_PASSWORD: whale123456
+    depends_on:
+      mysql:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - whale-net
+    restart: on-failure
+
+  whale-detention:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.java
+      args:
+        MODULE_NAME: whale-detention
+    container_name: whale-detention
+    ports:
+      - "8096:8086"
+    environment:
+      SPRING_CLOUD_NACOS_DISCOVERY_SERVERADDR: nacos:8848
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/whale_cms?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root123456
+    depends_on:
+      mysql:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+    networks:
+      - whale-net
+    restart: on-failure
+
+  # ================== AI Service (Python) ==================
+
+  whale-ai-parser:
+    build:
+      context: ./whale-ai-parser
+      dockerfile: Dockerfile
+    container_name: whale-ai-parser
+    ports:
+      - "8090:8090"
+    networks:
+      - whale-net
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ================== Frontend (React + Nginx) ==================
+
+  whale-frontend:
+    build:
+      context: ./whale-frontend
+      dockerfile: Dockerfile
+    container_name: whale-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - whale-gateway
+    networks:
+      - whale-net
+    restart: on-failure
+
+# ================== Volumes & Networks ==================
+
+volumes:
+  mysql-data:
+  redis-data:
+  rabbitmq-data:
+
+networks:
+  whale-net:
+    driver: bridge

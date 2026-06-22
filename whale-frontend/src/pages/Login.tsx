@@ -6,13 +6,18 @@ import { useDispatch } from 'react-redux';
 import { setCredentials } from '../store/slices/authSlice';
 import request from '../utils/request';
 
-function Login() {
+interface LoginFormValues {
+  username: string;
+  password: string;
+}
+
+const Login: React.FC = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
 
-  const onFinish = async (values) => {
+  const onFinish = async (values: LoginFormValues) => {
     try {
-      const data = await request.post('/auth/login', values);
+      const data = await request.post<any, { token: string }>('/auth/login', values);
       dispatch(setCredentials({ token: data.token, user: null }));
       message.success('Login successful');
       navigate('/dashboard');
@@ -40,6 +45,6 @@ function Login() {
       </Card>
     </div>
   );
-}
+};
 
 export default Login;

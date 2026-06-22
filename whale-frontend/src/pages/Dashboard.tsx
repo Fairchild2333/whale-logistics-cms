@@ -7,7 +7,7 @@ import {
   CheckCircleOutlined,
 } from '@ant-design/icons';
 
-function Dashboard() {
+const Dashboard: React.FC = () => {
   return (
     <div>
       <h2>Dashboard</h2>
@@ -35,6 +35,6 @@ function Dashboard() {
       </Row>
     </div>
   );
-}
+};
 
 export default Dashboard;

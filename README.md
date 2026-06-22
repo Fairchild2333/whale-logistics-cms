@@ -97,14 +97,17 @@ The system comprises two connected experiences:
 | **Fetch API** | — | Large file uploads (bulk container report imports) with chunked transfer + resumable upload |
 | **React.lazy + Suspense** | — | Route-level lazy loading for optimised initial page load |
 | **Vite** | 5.x | Frontend build tool |
+| **TypeScript** | 6.x | Static type safety and compile-time verification |
+| **Vitest & RTL** | — | Unit and component testing library with JSDOM environment |
 
 ### Deployment & Operations
 
 | Technology | Purpose |
 |---|---|
 | **Docker** | Containerised deployment for all microservices, databases, and middleware |
-| **Docker Compose** | One-command local development environment orchestration |
-| **Nginx** | Static asset serving + reverse proxy |
+| **Docker Compose** | Unified full-stack service orchestration and infrastructure management |
+| **Nginx** | Static asset serving + reverse proxy for the React SPA |
+| **GitHub Actions** | Automated CI pipeline (type checking, linting, unit testing, Docker validation) |
 
 ## Service Breakdown
 
@@ -279,46 +282,119 @@ Each container maintains a workflow timeline recording its current state, next r
 - Maven 3.8+
 - IDE: IntelliJ IDEA (backend) / VS Code (frontend)
 
-### Quick Start
+### Quick Start (Unified Docker Compose Orchestration)
+
+To build and start the entire stack (including infrastructure, databases, AI email parser, all Java microservices, and the Nginx-hosted frontend) with a single command:
 
 ```bash
 # 1. Clone the repository
 git clone <repo-url>
 cd whale-logistics-cms
 
-# 2. Start infrastructure (MySQL, Redis, RabbitMQ, ES, Nacos, Seata)
-docker-compose -f docker/docker-compose-infra.yml up -d
+# 2. Build and start all services in detached mode
+docker-compose up -d --build
 
-# 3. Start backend microservices
-cd whale-gateway && mvn spring-boot:run &
-cd whale-auth && mvn spring-boot:run &
-cd whale-container && mvn spring-boot:run &
-cd whale-customer && mvn spring-boot:run &
-cd whale-delivery && mvn spring-boot:run &
-cd whale-notification && mvn spring-boot:run &
-cd whale-detention && mvn spring-boot:run &
-
-# 4. Start AI service
-cd whale-ai-parser
-pip install -r requirements.txt
-uvicorn main:app --host 0.0.0.0 --port 8090 &
-
-# 5. Start frontend
-cd whale-frontend
-npm install
-npm run dev
+# 3. Verify that all containers are running successfully
+docker-compose ps
 ```
+
+*Note: When running via Docker Compose, the frontend is accessible at http://localhost (port 80).*
+
+### Alternative: Local Development Startup (Manual Mode)
+
+If you wish to run and debug individual components locally:
+
+1. **Start infrastructure only** (MySQL, Redis, RabbitMQ, ES, Nacos, Seata):
+   ```bash
+   docker-compose -f docker/docker-compose-infra.yml up -d
+   ```
+
+2. **Start backend microservices** (from the repository root):
+   ```bash
+   cd whale-gateway && mvn spring-boot:run &
+   cd whale-auth && mvn spring-boot:run &
+   cd whale-container && mvn spring-boot:run &
+   cd whale-customer && mvn spring-boot:run &
+   cd whale-delivery && mvn spring-boot:run &
+   cd whale-notification && mvn spring-boot:run &
+   cd whale-detention && mvn spring-boot:run &
+   ```
+
+3. **Start AI email parser** (Python 3.11+):
+   ```bash
+   cd whale-ai-parser
+   pip install -r requirements.txt
+   uvicorn main:app --host 0.0.0.0 --port 8090 &
+   ```
+
+4. **Start frontend** (React SPA):
+   ```bash
+   cd whale-frontend
+   npm install
+   npm run dev
+   ```
+   *Note: In manual mode, the frontend is accessible at http://localhost:5173.*
 
 ### Service URLs
 
-| Service | URL |
-|---|---|
-| Frontend (Internal System) | http://localhost:5173 |
-| API Gateway | http://localhost:8080 |
-| Nacos Console | http://localhost:8848/nacos |
-| RabbitMQ Management | http://localhost:15672 |
-| Kibana (ES) | http://localhost:5601 |
-| AI Parser Docs | http://localhost:8090/docs |
+| Service | Manual Development URL | Docker Compose URL |
+|---|---|---|
+| **Frontend (React SPA)** | http://localhost:5173 | http://localhost |
+| **API Gateway** | http://localhost:8080 | http://localhost:8080 |
+| **Nacos Console** | http://localhost:8848/nacos | http://localhost:8848/nacos |
+| **RabbitMQ Management** | http://localhost:15672 | http://localhost:15672 |
+| **Kibana (ElasticSearch)** | http://localhost:5601 | http://localhost:5601 |
+| **AI Parser Docs** | http://localhost:8090/docs | http://localhost:8090/docs |
+
+---
+
+## Testing & CI/CD
+
+Quality assurance is automated across both backend and frontend layers, integrated with a GitHub Actions workflow.
+
+### Running Tests Locally
+
+#### Backend Tests (Java)
+Run the full backend test suite using Maven:
+```bash
+mvn clean verify
+```
+
+#### Frontend Tests (React & TypeScript)
+Run TypeScript compiler check and unit/component tests:
+```bash
+cd whale-frontend
+npm run typecheck    # Runs compiler check (tsc --noEmit)
+npm run test         # Runs Vitest tests once (for CI validation)
+npm run test:watch   # Runs Vitest in watch mode for development
+```
+
+#### Running Tests inside Docker (No Local Dependencies Required)
+If you do not have JDK, Maven, or Node installed on your host machine, you can execute the test suites inside isolated Docker containers:
+
+* **Backend Tests**:
+  ```powershell
+  # Run from the repository root to execute all Java unit tests
+  docker run --rm -v "${PWD}:/workspace" -v "${env:USERPROFILE}\.m2:/root/.m2" -w /workspace maven:3.9-eclipse-temurin-17-alpine mvn clean test
+  ```
+
+* **Frontend Tests**:
+  ```powershell
+  # Run from the repository root to check TypeScript types and run Vitest tests
+  docker run --rm -v "${PWD}/whale-frontend:/app" -w /app node:18-alpine sh -c "npm install && npm run typecheck && npm test"
+  ```
+
+
+### CI/CD Pipeline
+
+The project includes a GitHub Actions configuration at [.github/workflows/ci.yml](file:///.github/workflows/ci.yml) that is automatically triggered on `push` and `pull_request` events to the `main` and `develop` branches.
+
+It executes the following validation jobs:
+1. **Backend Build & Test**: Sets up JDK 17, caches Maven dependencies, compiles, and runs JUnit test suites.
+2. **Frontend Quality Gates**: Sets up Node 18, performs compile-time TypeScript type verification, runs Vitest unit tests, and compiles the production build.
+3. **Docker Build Verification**: Confirms that all Docker images (frontend, Python AI service, Java microservices) build successfully.
+
+---
 
 ## Team Allocation (Reference)
 

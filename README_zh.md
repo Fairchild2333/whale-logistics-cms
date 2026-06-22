@@ -96,14 +96,17 @@ Whale Logistics CMS 是一个面向海运物流行业的集装箱管理系统，
 | **Fetch API** | — | 大文件上传 (批量导入集装箱报告)，支持文件拆分 + 断点续传 |
 | **React.lazy + Suspense** | — | 路由级懒加载，优化首屏性能 |
 | **Vite** | 5.x | 前端构建工具 |
+| **TypeScript** | 6.x | 静态类型安全与编译时验证 |
+| **Vitest & RTL** | — | 单元与组件测试框架，集成 JSDOM 环境 |
 
 ### 部署运维
 
 | 技术 | 用途 |
 |------|------|
 | **Docker** | 容器化部署所有微服务、数据库、中间件 |
-| **Docker Compose** | 本地开发环境一键编排 |
+| **Docker Compose** | 统一的全栈微服务与基础设施服务编排与管理 |
 | **Nginx** | 前端静态资源服务 + 反向代理 |
+| **GitHub Actions** | 自动化 CI 流水线 (包含类型检查、代码规范、单元测试与 Docker 镜像构建校验) |
 
 ## 微服务划分
 
@@ -277,53 +280,124 @@ Newly Registered → On Water → Near/At Wharf → Delivery Scheduled
 - Maven 3.8+
 - IDE: IntelliJ IDEA (后端) / VS Code (前端)
 
-### 快速启动
+### 一键启动 (Docker Compose 全栈编排)
+
+你可以使用根目录下的 `docker-compose.yml` 配置文件一键启动整个系统的所有服务（包括数据库、中间件、所有 Java 微服务、Python 邮件解析器以及经由 Nginx 托管的前端静态资源）：
 
 ```bash
 # 1. 克隆仓库
 git clone <repo-url>
 cd whale-logistics-cms
 
-# 2. 启动基础设施 (MySQL, Redis, RabbitMQ, ES, Nacos, Seata)
-docker-compose -f docker/docker-compose-infra.yml up -d
+# 2. 构建并后台运行所有服务
+docker-compose up -d --build
 
-# 3. 启动后端微服务 (按顺序)
-cd whale-gateway && mvn spring-boot:run &
-cd whale-auth && mvn spring-boot:run &
-cd whale-container && mvn spring-boot:run &
-cd whale-customer && mvn spring-boot:run &
-cd whale-delivery && mvn spring-boot:run &
-cd whale-notification && mvn spring-boot:run &
-cd whale-detention && mvn spring-boot:run &
-
-# 4. 启动 AI 服务
-cd whale-ai-parser
-pip install -r requirements.txt
-uvicorn main:app --host 0.0.0.0 --port 8090 &
-
-# 5. 启动前端
-cd whale-frontend
-npm install
-npm run dev
+# 3. 检查容器状态
+docker-compose ps
 ```
 
-### 访问地址
+*注意：使用 Docker Compose 启动时，前端的访问端口为 Nginx 默认的 http://localhost (80 端口)。*
 
-| 服务 | 地址 |
-|------|------|
-| 前端 (内部系统) | http://localhost:5173 |
-| API 网关 | http://localhost:8080 |
-| Nacos 控制台 | http://localhost:8848/nacos |
-| RabbitMQ 管理台 | http://localhost:15672 |
-| Kibana (ES) | http://localhost:5601 |
-| AI Parser 服务 | http://localhost:8090/docs |
+### 备选方案：本地开发启动 (手动模式)
+
+如果你需要在本地单独运行并调试各服务：
+
+1. **仅启动底层基础设施** (MySQL, Redis, RabbitMQ, ES, Nacos, Seata)：
+   ```bash
+   docker-compose -f docker/docker-compose-infra.yml up -d
+   ```
+
+2. **启动后端 Java 微服务** (在项目根目录下操作)：
+   ```bash
+   cd whale-gateway && mvn spring-boot:run &
+   cd whale-auth && mvn spring-boot:run &
+   cd whale-container && mvn spring-boot:run &
+   cd whale-customer && mvn spring-boot:run &
+   cd whale-delivery && mvn spring-boot:run &
+   cd whale-notification && mvn spring-boot:run &
+   cd whale-detention && mvn spring-boot:run &
+   ```
+
+3. **启动 Python AI 邮件解析服务** (Python 3.11+)：
+   ```bash
+   cd whale-ai-parser
+   pip install -r requirements.txt
+   uvicorn main:app --host 0.0.0.0 --port 8090 &
+   ```
+
+4. **启动前端开发服务器** (React SPA)：
+   ```bash
+   cd whale-frontend
+   npm install
+   npm run dev
+   ```
+   *注意：手动启动模式下，前端的访问端口为 http://localhost:5173。*
+
+### 服务访问地址
+
+| 服务 | 本地手动启动地址 | Docker Compose 启动地址 |
+|------|------------------|-------------------------|
+| **前端 (React SPA)** | http://localhost:5173 | http://localhost |
+| **API 网关** | http://localhost:8080 | http://localhost:8080 |
+| **Nacos 控制台** | http://localhost:8848/nacos | http://localhost:8848/nacos |
+| **RabbitMQ 管理台** | http://localhost:15672 | http://localhost:15672 |
+| **Kibana (ElasticSearch)** | http://localhost:5601 | http://localhost:5601 |
+| **AI Parser 接口文档** | http://localhost:8090/docs | http://localhost:8090/docs |
+
+---
+
+## 测试与 CI/CD
+
+本项目集成了前置质量检查与测试，并配置了 GitHub Actions 自动化 CI 流程。
+
+### 本地运行测试
+
+#### 后端测试 (Java)
+在项目根目录下通过 Maven 执行完整后端测试套件：
+```bash
+mvn clean verify
+```
+
+#### 前端测试 (React & TypeScript)
+在前端目录中进行 TypeScript 编译器检查与单元/组件测试：
+```bash
+cd whale-frontend
+npm run typecheck    # 执行类型检查 (tsc --noEmit)
+npm run test         # 执行一次 Vitest 单元测试 (用于 CI 校验)
+npm run test:watch   # 开启监视模式运行 Vitest 测试 (本地开发)
+```
+
+#### 使用 Docker 运行测试 (无需本地环境依赖)
+如果你的宿主机上没有安装 JDK、Maven 或 Node.js，你可以直接在隔离的 Docker 容器中执行测试套件：
+
+* **后端测试**：
+  ```powershell
+  # 在项目根目录下执行以运行所有 Java 单元测试
+  docker run --rm -v "${PWD}:/workspace" -v "${env:USERPROFILE}\.m2:/root/.m2" -w /workspace maven:3.9-eclipse-temurin-17-alpine mvn clean test
+  ```
+
+* **前端测试**：
+  ```powershell
+  # 在项目根目录下执行以校验 TypeScript 类型并运行 Vitest 测试
+  docker run --rm -v "${PWD}/whale-frontend:/app" -w /app node:18-alpine sh -c "npm install && npm run typecheck && npm test"
+  ```
+
+
+### CI/CD 流水线
+
+本项目在根目录的 [.github/workflows/ci.yml](file:///.github/workflows/ci.yml) 中配置了 GitHub Actions 自动化工作流，在推送 (push) 或 PR 提交至 `main` 和 `develop` 分支时自动触发：
+1. **Backend Build & Test**：配置 JDK 17 与 Maven 缓存，编译并运行所有的 JUnit 后端测试。
+2. **Frontend Quality Gates**：配置 Node 18，进行 TypeScript 类型安全检查、执行 Vitest 单元测试，并打包生产环境静态资源。
+3. **Docker Build Verification**：验证所有 Docker 镜像 (前端、Python AI 邮件解析服务、各个微服务) 的 Dockerfile 是否能成功编译。
+
+---
 
 ## 分工参考
 
 | 成员 | 负责模块 |
 |------|---------|
 | **成员 A** | whale-gateway, whale-auth, whale-container, whale-delivery, whale-detention, 数据库设计 |
-| **成员 B** | whale-customer, whale-notification, whale-ai-parser (Python), whale-frontend, Docker 编排 |
+| **Member B** | whale-customer, whale-notification, whale-ai-parser (Python), whale-frontend, Docker 编排 |
 
 > 具体分工根据实际进度灵活调整，公共模块 (whale-common) 协作开发。
 
