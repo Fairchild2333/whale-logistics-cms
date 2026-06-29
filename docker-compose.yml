@@ -14,6 +14,7 @@ services:
   mysql:
     image: mysql:8.0
     container_name: whale-mysql
+    restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: root123456
       MYSQL_DATABASE: whale_cms
@@ -35,6 +36,7 @@ services:
   redis:
     image: redis:7-alpine
     container_name: whale-redis
+    restart: unless-stopped
     ports:
       - "63799:6379"
     command: redis-server --requirepass redis123456
@@ -51,13 +53,14 @@ services:
   nacos:
     image: nacos/nacos-server:v2.3.2
     container_name: whale-nacos
+    restart: unless-stopped
     environment:
       - MODE=standalone
       - JVM_XMS=256m
       - JVM_XMX=256m
+      - JVM_XMN=128m
     ports:
       - "8848:8848"
-      - "9848:9848"
     networks:
       - whale-net
     healthcheck:
@@ -70,6 +73,7 @@ services:
   rabbitmq:
     image: rabbitmq:3.13-management
     container_name: whale-rabbitmq
+    restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: whale
       RABBITMQ_DEFAULT_PASS: whale123456
@@ -107,7 +111,7 @@ services:
         condition: service_healthy
     networks:
       - whale-net
-    restart: on-failure
+    restart: unless-stopped
 
   whale-auth:
     build:
@@ -117,7 +121,7 @@ services:
         MODULE_NAME: whale-auth
     container_name: whale-auth
     ports:
-      - "8081:8081"
+      - "8181:8081"
     environment:
       SPRING_CLOUD_NACOS_DISCOVERY_SERVERADDR: nacos:8848
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/whale_cms?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
@@ -134,7 +138,7 @@ services:
         condition: service_healthy
     networks:
       - whale-net
-    restart: on-failure
+    restart: unless-stopped
 
   whale-container:
     build:
@@ -166,7 +170,7 @@ services:
         condition: service_healthy
     networks:
       - whale-net
-    restart: on-failure
+    restart: unless-stopped
 
   whale-customer:
     build:
@@ -189,7 +193,7 @@ services:
         condition: service_healthy
     networks:
       - whale-net
-    restart: on-failure
+    restart: unless-stopped
 
   whale-delivery:
     build:
@@ -216,7 +220,7 @@ services:
         condition: service_healthy
     networks:
       - whale-net
-    restart: on-failure
+    restart: unless-stopped
 
   whale-notification:
     build:
@@ -244,7 +248,7 @@ services:
         condition: service_healthy
     networks:
       - whale-net
-    restart: on-failure
+    restart: unless-stopped
 
   whale-detention:
     build:
@@ -267,7 +271,7 @@ services:
         condition: service_healthy
     networks:
       - whale-net
-    restart: on-failure
+    restart: unless-stopped
 
   # ================== AI Service (Python) ==================
 
@@ -280,7 +284,7 @@ services:
       - "8090:8090"
     networks:
       - whale-net
-    restart: on-failure
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health')"]
       interval: 10s
@@ -295,12 +299,12 @@ services:
       dockerfile: Dockerfile
     container_name: whale-frontend
     ports:
-      - "80:80"
+      - "8088:80"
     depends_on:
       - whale-gateway
     networks:
       - whale-net
-    restart: on-failure
+    restart: unless-stopped
 
 # ================== Volumes & Networks ==================
 
